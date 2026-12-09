@@ -1,0 +1,57 @@
+[
+  {
+    "Path": "README.md",
+    "SHA256": "ff732f15886f3f23b30889cc561f0cb051d136592b58336c13a04ac4fe407dba",
+    "Bytes": 3159
+  },
+  {
+    "Path": ".github/workflows/pages.yml",
+    "SHA256": "df001ef6d09ba567bf6878f081435159f876bfb7cac1a6e9ad371a96b6e72a68",
+    "Bytes": 697
+  },
+  {
+    "Path": "docs/PORTFOLIO-ARCHITECTURE.md",
+    "SHA256": "189f7d01830c9f282df32d332f369d25fb747e5445b04f97cc1fa01f4864fb63",
+    "Bytes": 3402
+  },
+  {
+    "Path": "docs/screenshots/static-analytics.png",
+    "SHA256": "0642383cd98a150f3dd6a5c80a03f9c71652b56802369ba9bca852a5ff058ef1",
+    "Bytes": 186530
+  },
+  {
+    "Path": "docs/screenshots/static-board-mobile.png",
+    "SHA256": "1f9250736555484b84e0b122f79fb28ccb3fdbc7b6060c6f4adb06eb52010a17",
+    "Bytes": 172267
+  },
+  {
+    "Path": "docs/screenshots/static-landing.png",
+    "SHA256": "587a014ac937448b48ed62d24219d215620eab4658992f4d6b94ad2869621145",
+    "Bytes": 288572
+  },
+  {
+    "Path": "site/favicon.svg",
+    "SHA256": "961ef1f09975c457a225ef9f9804a9367b924596009c69a1c54fe837a36e5b70",
+    "Bytes": 242
+  },
+  {
+    "Path": "site/index.html",
+    "SHA256": "aa4d7a82988098a44c779c10814edbc320d06d60b1cf2776ee8008275ab42481",
+    "Bytes": 962
+  },
+  {
+    "Path": "site/assets/index-BT0G7KeP.js",
+    "SHA256": "fddb64b5bd4d61b00a433690756d7b5b00b0de39bc320415a2bf6d0d62440509",
+    "Bytes": 378974
+  },
+  {
+    "Path": "site/assets/index-CjPXTSbO.css",
+    "SHA256": "61b92707b8b445156ce31ebd41235580eb1b5b26ee690e79edd2831f9e3006e9",
+    "Bytes": 65574
+  },
+  {
+    "Path": "site/assets/transport-DOvkJKJm.js",
+    "SHA256": "0628f2e231c3ece62f34a2bae4279c1e7829d37c02a5239633500e06d20d2828",
+    "Bytes": 5395
+  }
+]
