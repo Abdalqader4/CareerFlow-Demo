@@ -7,23 +7,138 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
+      pages: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0, Node 24
+      - name: Upload the approved static site once
+        id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages
+          path: site
+          retention-days: 1
+
+  deploy:
+    needs: build
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry_1.outputs.page_url || steps.deployment_retry_2.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - name: Verify exact artifact availability before deployment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0, Node 24
+        env:
+          PAGES_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         with:
-          path: site
-          retention-days: 1
-      - uses: actions/deploy-pages@v4
+          retries: 3
+          script: |
+            const expectedId = Number(process.env.PAGES_ARTIFACT_ID);
+            if (!Number.isSafeInteger(expectedId) || expectedId <= 0) {
+              throw new Error('The upload job did not return a valid artifact ID.');
+            }
+            let consecutive = 0;
+            for (let attempt = 1; attempt <= 30; attempt++) {
+              const artifacts = await github.paginate(
+                github.rest.actions.listWorkflowRunArtifacts,
+                { ...context.repo, run_id: context.runId, per_page: 100 }
+              );
+              const matches = artifacts.filter(a => a.name === 'github-pages');
+              if (matches.length > 1) {
+                throw new Error('Duplicate Pages artifacts: start a fresh workflow_dispatch run.');
+              }
+              if (matches.length === 1) {
+                const artifact = matches[0];
+                if (artifact.id !== expectedId || artifact.expired || artifact.size_in_bytes <= 0) {
+                  throw new Error('The listed artifact does not match the completed upload.');
+                }
+                if (artifact.workflow_run && artifact.workflow_run.head_sha !== context.sha) {
+                  throw new Error('The artifact belongs to another commit.');
+                }
+                consecutive++;
+                if (consecutive >= 2) {
+                  core.notice('Verified github-pages artifact ' + artifact.id + ' (' + artifact.size_in_bytes + ' bytes).');
+                  return artifact.id;
+                }
+              } else {
+                consecutive = 0;
+              }
+              core.info('Waiting for stable artifact visibility (' + attempt + '/30).');
+              if (attempt < 30) await new Promise(resolve => setTimeout(resolve, 4000));
+            }
+            throw new Error('Pages artifact did not become visible. No deployment was attempted.');
+      - name: Deploy the verified artifact
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1, Node 24
+        with:
+          artifact_name: github-pages
+          timeout: '120000'
+      # REST listing and the action's internal artifact service can become
+      # consistent at different times (actions/deploy-pages#451). Retry only
+      # deployment, never upload; do not rerun this workflow's failed build job.
+      - name: Back off before the second deployment attempt
+        if: ${{ !cancelled() && steps.deployment.outcome == 'failure' }}
+        run: sleep 20
+      - name: Retry deployment after artifact propagation
+        id: deployment_retry_1
+        if: ${{ !cancelled() && steps.deployment.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1, Node 24
+        with:
+          artifact_name: github-pages
+          timeout: '120000'
+      - name: Back off before the final deployment attempt
+        if: ${{ !cancelled() && steps.deployment_retry_1.outcome == 'failure' }}
+        run: sleep 60
+      - name: Final bounded deployment attempt
+        id: deployment_retry_2
+        if: ${{ !cancelled() && steps.deployment_retry_1.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1, Node 24
+        with:
+          artifact_name: github-pages
+          timeout: '120000'
+      - name: Require a successful HTTPS Pages deployment
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0, Node 24
+        env:
+          FIRST_OUTCOME: ${{ steps.deployment.outcome }}
+          FIRST_URL: ${{ steps.deployment.outputs.page_url }}
+          SECOND_OUTCOME: ${{ steps.deployment_retry_1.outcome }}
+          SECOND_URL: ${{ steps.deployment_retry_1.outputs.page_url }}
+          THIRD_OUTCOME: ${{ steps.deployment_retry_2.outcome }}
+          THIRD_URL: ${{ steps.deployment_retry_2.outputs.page_url }}
+        with:
+          script: |
+            const attempts = ['FIRST', 'SECOND', 'THIRD'].map(prefix => ({
+              outcome: process.env[prefix + '_OUTCOME'],
+              url: process.env[prefix + '_URL']
+            }));
+            const success = attempts.find(a => a.outcome === 'success');
+            if (!success) {
+              throw new Error('No deployment succeeded. Upload was not repeated. Start a fresh workflow_dispatch to retry.');
+            }
+            const url = new URL(success.url);
+            if (url.protocol !== 'https:' || url.hostname !== 'abdalqader4.github.io' ||
+                url.pathname.replace(/\/$/, '') !== '/CareerFlow-Demo' || url.search || url.hash) {
+              throw new Error('The successful deployment returned an unexpected public URL.');
+            }
+            core.notice('Verified a successful deployment to the approved public HTTPS URL.');
